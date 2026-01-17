@@ -1,0 +1,889 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>终极版网课软件 - 主持区分+摄像头切换+精准API调用</title>
+    <!-- 导入免费CDN库 -->
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/docxtemplater@3.37.12/build/docxtemplater.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/pizzip@3.1.4/dist/pizzip.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/pizzip@3.1.4/dist/pizzip-utils.min.js"></script>
+    <style>
+        * {margin: 0; padding: 0; box-sizing: border-box; font-family: sans-serif;}
+        body {max-width: 550px; margin: 10px auto; padding: 0 10px; background: #f5f5f5;}
+        /* 页面切换核心样式 */
+        .page {display: none;}
+        .page.active {display: block;}
+        .box {background: white; padding: 20px; border-radius: 10px; box-shadow: 0 0 8px #ddd; margin-bottom: 15px;}
+        h2 {text-align: center; color: #007bff; margin-bottom: 15px;}
+        h3 {color: #555; margin: 10px 0;}
+        .host-tag {color: #dc3545; font-weight: bold;}
+        input, select, textarea {width: 100%; padding: 12px; margin: 8px 0; border: 1px solid #ccc; border-radius: 5px; font-size: 16px;}
+        .checkbox-group {display: flex; align-items: center; gap: 10px; margin: 10px 0;}
+        .checkbox-group input {width: auto;}
+        button {width: 100%; padding: 12px; border: none; border-radius: 5px; color: white; font-size: 16px; cursor: pointer; margin: 5px 0;}
+        .btn-primary {background: #007bff;}
+        .btn-success {background: #28a745;}
+        .btn-danger {background: #dc3545;}
+        .btn-warning {background: #ffc107; color: black;}
+        .btn-info {background: #17a2b8;}
+        .btn-group {display: flex; gap: 8px; margin: 10px 0;}
+        .btn-group button {flex: 1; padding: 10px;}
+        .host-btn {background: #dc3545; display: none;} /* 主持人专属按钮默认隐藏 */
+        video {width: 100%; border-radius: 5px; margin: 10px 0; border: 1px solid #ccc;}
+        .chat-box {height: 150px; border: 1px solid #ccc; border-radius: 5px; padding: 10px; overflow-y: auto; background: #f8f9fa; margin: 10px 0;}
+        .chat-item {margin: 5px 0; padding: 6px; border-radius: 4px;}
+        .my-chat {background: #007bff; color: white; margin-left: 15%;}
+        .other-chat {background: #e9ecef; color: #333; margin-right: 15%;}
+        .error {color: red; text-align: center; margin: 10px 0;}
+        .success {color: green; text-align: center; margin: 10px 0;}
+        .file-item, .record-item, .question-item {padding: 10px; border: 1px solid #ccc; border-radius: 5px; margin: 10px 0; cursor: pointer;}
+        .record-item {border-color: #007bff;}
+        .option-item {margin: 8px 0; display: flex; align-items: center; gap: 10px;}
+        .option-item input {width: auto;}
+        .result-item {margin: 5px 0; padding: 5px; border-bottom: 1px dashed #ccc;}
+    </style>
+</head>
+<body>
+    <!-- 1. 登录页 -->
+    <div id="login-page" class="page active">
+        <div class="box">
+            <h2>网课软件登录</h2>
+            <div id="login-error" class="error"></div>
+            <input type="text" id="login-username" placeholder="输入用户名" required>
+            <input type="password" id="login-password" placeholder="输入密码" required>
+            <button class="btn-primary" onclick="login()">登录</button>
+            <p style="text-align: center; margin-top: 10px;">
+                没有账号？<a href="javascript:showPage('register-page')">立即注册</a>
+            </p>
+        </div>
+    </div>
+
+    <!-- 2. 注册页（强制用户名不重复） -->
+    <div id="register-page" class="page">
+        <div class="box">
+            <h2>网课软件注册（用户名不可重复）</h2>
+            <div id="register-error" class="error"></div>
+            <input type="text" id="reg-username" placeholder="输入用户名（不可重复）" required>
+            <input type="password" id="reg-password" placeholder="输入密码" required>
+            <input type="password" id="reg-repassword" placeholder="确认密码" required>
+            <button class="btn-success" onclick="register()">注册</button>
+            <p style="text-align: center; margin-top: 10px;">
+                已有账号？<a href="javascript:showPage('login-page')">立即登录</a>
+            </p>
+        </div>
+    </div>
+
+    <!-- 3. 首页（创建/加入网课+回放列表） -->
+    <div id="home-page" class="page">
+        <div class="box">
+            <h2>欢迎你，<span id="home-username"></span></h2>
+            <button class="btn-danger" onclick="logout()">退出登录</button>
+        </div>
+
+        <div class="box">
+            <h3>创建网课（创建后直接进入，成为主持人）</h3>
+            <input type="text" id="class-title" placeholder="输入网课标题（例：Python入门）" required>
+            <button class="btn-primary" onclick="createClass()">创建网课</button>
+            <div id="create-result" class="success" style="display: none;"></div>
+        </div>
+
+        <div class="box">
+            <h3>加入网课（输入密钥，成为成员）</h3>
+            <input type="text" id="join-key" placeholder="输入12位网课密钥" required>
+            <button class="btn-success" onclick="joinClass()">加入网课</button>
+            <div id="join-error" class="error" style="display: none;"></div>
+        </div>
+
+        <div class="box">
+            <h3>我的录制课程（回放）</h3>
+            <div id="record-list">暂无录制课程</div>
+        </div>
+    </div>
+
+    <!-- 4. 网课教室（核心功能页，区分主持/成员） -->
+    <div id="class-page" class="page">
+        <div class="box">
+            <h2 id="class-room-title">网课教室</h2>
+            <p>当前密钥：<span id="class-room-key"></span> | 用户名：<span id="class-room-username"></span> | 身份：<span id="user-role" class="host-tag">成员</span></p>
+            <!-- 主持人专属按钮 -->
+            <button class="host-btn" id="clear-chat-btn" onclick="clearChat()">主持人：清空聊天记录</button>
+            <button class="host-btn" id="del-courseware-btn" onclick="delAllCourseware()">主持人：删除所有课件</button>
+            <button class="btn-danger" onclick="leaveClass()">离开教室</button>
+        </div>
+
+        <!-- 音视频控制区（摄像头前后切换） -->
+        <div class="box">
+            <h3>音视频控制</h3>
+            <div class="btn-group">
+                <button class="btn-danger" id="audio-btn" onclick="toggleAudio()">开启麦克风</button>
+                <button class="btn-success" id="camera-btn" onclick="toggleCamera()">开启摄像头</button>
+                <button class="btn-warning" id="screen-btn" onclick="toggleScreen()">共享屏幕</button>
+            </div>
+            <!-- 摄像头切换按钮 -->
+            <button class="btn-info" id="switch-camera-btn" onclick="switchCamera()" style="display: none;">切换前后摄像头</button>
+            <button class="btn-info" onclick="autoCloseAll()">3秒后自动关闭所有设备</button>
+            <video id="preview-video" autoplay muted></video>
+            <h4>实时语音转文字</h4>
+            <textarea id="transcript" placeholder="说话内容会自动显示在这里..." readonly></textarea>
+            <button class="btn-primary" onclick="saveRecording()">保存录制内容（用于回放）</button>
+        </div>
+
+        <!-- 课件共享区 -->
+        <div class="box">
+            <h3>课件共享</h3>
+            <input type="file" id="courseware-file" accept="*">
+            <button class="btn-primary" onclick="uploadCourseware()">上传课件</button>
+            <div id="courseware-list">暂无课件</div>
+        </div>
+
+        <!-- 在线答题区 -->
+        <div class="box">
+            <h3>在线答题</h3>
+            <div class="btn-group">
+                <button class="btn-primary" id="add-question-btn" onclick="showPage('add-question-page')">添加题目</button>
+                <button class="btn-success" onclick="loadQuestions()">学生答题</button>
+            </div>
+            <div id="question-list">暂无题目</div>
+            <button class="btn-info" style="display: none;" id="submit-answer-btn" onclick="submitAnswers()">提交答案</button>
+            <div id="answer-result" class="success" style="display: none;"></div>
+        </div>
+
+        <!-- 聊天互动区 -->
+        <div class="box">
+            <h3>聊天互动</h3>
+            <div class="chat-box" id="chat-box"></div>
+            <input type="text" id="chat-input" placeholder="输入聊天消息...">
+            <button class="btn-primary" onclick="sendChat()">发送消息</button>
+        </div>
+
+        <!-- Deepseek 按需调用+导出区 -->
+        <div class="box">
+            <h3>内容导出（按需选择Deepseek整理）</h3>
+            <div class="checkbox-group">
+                <input type="checkbox" id="use-deepseek" name="use-deepseek">
+                <label for="use-deepseek">使用Deepseek整理内容（勾选才调用API）</label>
+            </div>
+            <select id="export-type">
+                <option value="xlsx">导出Excel</option>
+                <option value="docx">导出Word</option>
+            </select>
+            <button class="btn-primary" onclick="exportContent()">导出内容</button>
+        </div>
+    </div>
+
+    <!-- 5. 添加题目页 -->
+    <div id="add-question-page" class="page">
+        <div class="box">
+            <h2>添加答题题目</h2>
+            <input type="text" id="question-title" placeholder="输入题目内容（例：1+1=？）" required>
+            <div class="option-item">
+                <input type="radio" name="correct-option" value="A" checked> 正确选项
+                <input type="text" id="option-A" placeholder="选项A内容" required>
+            </div>
+            <div class="option-item">
+                <input type="radio" name="correct-option" value="B"> 正确选项
+                <input type="text" id="option-B" placeholder="选项B内容" required>
+            </div>
+            <div class="option-item">
+                <input type="radio" name="correct-option" value="C"> 正确选项
+                <input type="text" id="option-C" placeholder="选项C内容" required>
+            </div>
+            <div class="option-item">
+                <input type="radio" name="correct-option" value="D"> 正确选项
+                <input type="text" id="option-D" placeholder="选项D内容" required>
+            </div>
+            <button class="btn-success" onclick="addQuestion()">添加题目</button>
+            <button class="btn-danger" onclick="showPage('class-page')">返回教室</button>
+        </div>
+    </div>
+
+    <script>
+        // 全局配置（精准匹配你的Deepseek API Key）
+        const DEEPSEEK_API_KEY = "sk-cac00178a9034a0fbd9c7feabc07a8d9";
+        const DEEPSEEK_API_URL = "https://api.deepseek.com/v1/chat/completions";
+        const CORS_PROXY_URL = "https://corsproxy.io/?"; // 免费跨域代理
+        // 全局状态变量
+        let currentUser = null;
+        let currentClass = null;
+        let isHost = false; // 是否为主持人
+        let audioStream = null;
+        let cameraStream = null;
+        let screenStream = null;
+        let mediaRecorder = null;
+        let recordedChunks = [];
+        let recognition = null;
+        let cameraDevices = []; // 摄像头设备列表
+        let currentCameraIndex = 0; // 当前摄像头索引
+
+        // 初始化本地存储（创建必要的数据结构）
+        function initStorage() {
+            if (!localStorage.getItem('users')) localStorage.setItem('users', JSON.stringify({}));
+            if (!localStorage.getItem('classes')) localStorage.setItem('classes', JSON.stringify({}));
+            if (!localStorage.getItem('recordings')) localStorage.setItem('recordings', JSON.stringify([]));
+            if (!localStorage.getItem('coursewares')) localStorage.setItem('coursewares', JSON.stringify({}));
+            if (!localStorage.getItem('questions')) localStorage.setItem('questions', JSON.stringify({}));
+            if (!localStorage.getItem('answers')) localStorage.setItem('answers', JSON.stringify({}));
+        }
+
+        // 页面切换函数
+        function showPage(pageId) {
+            document.querySelectorAll('.page').forEach(page => page.classList.remove('active'));
+            document.getElementById(pageId).classList.add('active');
+            if (pageId === 'home-page') loadRecordList();
+            if (pageId === 'class-page') {
+                loadClassQuestions();
+                loadChat();
+                loadCoursewares();
+                // 显示/隐藏主持人按钮
+                if (isHost) {
+                    document.getElementById('clear-chat-btn').style.display = 'block';
+                    document.getElementById('del-courseware-btn').style.display = 'block';
+                    document.getElementById('add-question-btn').style.display = 'block';
+                } else {
+                    document.getElementById('clear-chat-btn').style.display = 'none';
+                    document.getElementById('del-courseware-btn').style.display = 'none';
+                    document.getElementById('add-question-btn').style.display = 'none';
+                }
+            }
+        }
+
+        // 1. 登录功能
+        function login() {
+            const username = document.getElementById('login-username').value.trim();
+            const password = document.getElementById('login-password').value.trim();
+            const errorEl = document.getElementById('login-error');
+            const users = JSON.parse(localStorage.getItem('users'));
+
+            if (!users[username] || users[username] !== password) {
+                errorEl.textContent = '用户名或密码错误';
+                return;
+            }
+
+            currentUser = username;
+            document.getElementById('home-username').textContent = username;
+            errorEl.textContent = '';
+            showPage('home-page');
+            loadRecordList();
+        }
+
+        // 2. 注册功能（强制用户名不重复）
+        function register() {
+            const username = document.getElementById('reg-username').value.trim();
+            const password = document.getElementById('reg-password').value.trim();
+            const repassword = document.getElementById('reg-repassword').value.trim();
+            const errorEl = document.getElementById('register-error');
+            const users = JSON.parse(localStorage.getItem('users'));
+
+            if (username === '') {
+                errorEl.textContent = '用户名不能为空';
+                return;
+            }
+            // 核心：检查用户名是否重复
+            if (users[username]) {
+                errorEl.textContent = '用户名已存在，请更换';
+                return;
+            }
+            if (password !== repassword) {
+                errorEl.textContent = '两次密码不一致';
+                return;
+            }
+
+            users[username] = password;
+            localStorage.setItem('users', JSON.stringify(users));
+            errorEl.textContent = '';
+            alert('注册成功，请登录');
+            showPage('login-page');
+        }
+
+        // 3. 退出登录
+        function logout() {
+            currentUser = null;
+            currentClass = null;
+            isHost = false;
+            // 关闭所有设备
+            if (audioStream) audioStream.getTracks().forEach(t => t.stop());
+            if (cameraStream) cameraStream.getTracks().forEach(t => t.stop());
+            if (screenStream) screenStream.getTracks().forEach(t => t.stop());
+            if (recognition) recognition.stop();
+            audioStream = cameraStream = screenStream = null;
+            document.getElementById('login-username').value = '';
+            document.getElementById('login-password').value = '';
+            showPage('login-page');
+        }
+
+        // 4. 生成12位网课密钥
+        function generateClassKey() {
+            const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+            let key = '';
+            for (let i = 0; i < 12; i++) {
+                key += chars[Math.floor(Math.random() * chars.length)];
+            }
+            return key;
+        }
+
+        // 5. 创建网课（主持人直接进入教室）
+        function createClass() {
+            const title = document.getElementById('class-title').value.trim();
+            const resultEl = document.getElementById('create-result');
+            if (!title) {
+                alert('请输入网课标题');
+                return;
+            }
+
+            const key = generateClassKey();
+            const classes = JSON.parse(localStorage.getItem('classes'));
+            // 核心：标记主持人
+            classes[key] = {
+                title: title,
+                host: currentUser, // 主持人用户名
+                members: [currentUser],
+                chat: []
+            };
+            localStorage.setItem('classes', JSON.stringify(classes));
+            
+            resultEl.style.display = 'block';
+            resultEl.textContent = `网课创建成功！密钥：${key}\\n已自动进入教室，可将密钥发给成员`;
+            document.getElementById('class-title').value = '';
+
+            // 主持人直接进入教室
+            currentClass = key;
+            isHost = true;
+            document.getElementById('class-room-title').textContent = title;
+            document.getElementById('class-room-key').textContent = key;
+            document.getElementById('class-room-username').textContent = currentUser;
+            document.getElementById('user-role').textContent = '主持人（拥有管理权限）';
+            showPage('class-page');
+        }
+
+        // 6. 加入网课（成员身份）
+        function joinClass() {
+            const key = document.getElementById('join-key').value.trim();
+            const errorEl = document.getElementById('join-error');
+            const classes = JSON.parse(localStorage.getItem('classes'));
+
+            if (key.length !== 12) {
+                errorEl.style.display = 'block';
+                errorEl.textContent = '密钥必须是12位';
+                return;
+            }
+            if (!classes[key]) {
+                errorEl.style.display = 'block';
+                errorEl.textContent = '密钥无效，请检查';
+                return;
+            }
+
+            // 加入成员列表
+            if (!classes[key].members.includes(currentUser)) {
+                classes[key].members.push(currentUser);
+                localStorage.setItem('classes', JSON.stringify(classes));
+            }
+
+            currentClass = key;
+            isHost = false; // 成员非主持人
+            errorEl.style.display = 'none';
+            document.getElementById('class-room-title').textContent = classes[key].title;
+            document.getElementById('class-room-key').textContent = key;
+            document.getElementById('class-room-username').textContent = currentUser;
+            document.getElementById('user-role').textContent = '成员（基础权限）';
+            document.getElementById('join-key').value = '';
+            showPage('class-page');
+        }
+
+        // 7. 离开教室
+        function leaveClass() {
+            currentClass = null;
+            isHost = false;
+            autoCloseAll();
+            showPage('home-page');
+        }
+
+        // 8. 麦克风控制
+        function toggleAudio() {
+            const btn = document.getElementById('audio-btn');
+            if (btn.textContent === '开启麦克风') {
+                navigator.mediaDevices.getUserMedia({ audio: true })
+                    .then(stream => {
+                        audioStream = stream;
+                        // 语音转文字
+                        recognition = new (window.SpeechRecognition || window.webkitSpeechRecognition)();
+                        recognition.lang = 'zh-CN';
+                        recognition.continuous = true;
+                        recognition.interimResults = true;
+                        recognition.onresult = (e) => {
+                            let text = '';
+                            for (let i = 0; i < e.results.length; i++) {
+                                text += e.results[i][0].transcript;
+                            }
+                            document.getElementById('transcript').value = text;
+                        };
+                        recognition.start();
+                        startRecord(stream);
+                        btn.textContent = '关闭麦克风';
+                    })
+                    .catch(err => alert('麦克风权限被拒绝，请允许'));
+            } else {
+                if (audioStream) audioStream.getTracks().forEach(t => t.stop());
+                if (recognition) recognition.stop();
+                stopRecord();
+                audioStream = null;
+                recognition = null;
+                btn.textContent = '开启麦克风';
+            }
+        }
+
+        // 9. 摄像头控制（获取设备列表，支持切换）
+        function toggleCamera() {
+            const btn = document.getElementById('camera-btn');
+            const switchBtn = document.getElementById('switch-camera-btn');
+            if (btn.textContent === '开启摄像头') {
+                // 先获取所有摄像头设备
+                navigator.mediaDevices.enumerateDevices()
+                    .then(devices => {
+                        cameraDevices = devices.filter(device => device.kind === 'videoinput');
+                        if (cameraDevices.length === 0) {
+                            alert('未检测到摄像头');
+                            return;
+                        }
+                        // 打开默认摄像头（索引0）
+                        const constraints = {
+                            video: { deviceId: cameraDevices[currentCameraIndex].deviceId }
+                        };
+                        return navigator.mediaDevices.getUserMedia(constraints);
+                    })
+                    .then(stream => {
+                        cameraStream = stream;
+                        document.getElementById('preview-video').srcObject = stream;
+                        startRecord(stream);
+                        btn.textContent = '关闭摄像头';
+                        // 显示切换按钮（有多个摄像头时）
+                        if (cameraDevices.length > 1) {
+                            switchBtn.style.display = 'block';
+                        }
+                    })
+                    .catch(err => alert('摄像头权限被拒绝，请允许'));
+            } else {
+                if (cameraStream) cameraStream.getTracks().forEach(t => t.stop());
+                stopRecord();
+                cameraStream = null;
+                document.getElementById('preview-video').srcObject = null;
+                btn.textContent = '开启摄像头';
+                document.getElementById('switch-camera-btn').style.display = 'none';
+            }
+        }
+
+        // 10. 切换前后摄像头
+        function switchCamera() {
+            if (cameraDevices.length <= 1 || !cameraStream) return;
+            // 关闭当前摄像头
+            cameraStream.getTracks().forEach(t => t.stop());
+            // 切换索引
+            currentCameraIndex = (currentCameraIndex + 1) % cameraDevices.length;
+            // 打开新摄像头
+            const constraints = {
+                video: { deviceId: cameraDevices[currentCameraIndex].deviceId }
+            };
+            navigator.mediaDevices.getUserMedia(constraints)
+                .then(stream => {
+                    cameraStream = stream;
+                    document.getElementById('preview-video').srcObject = stream;
+                    startRecord(stream);
+                })
+                .catch(err => alert('切换摄像头失败'));
+        }
+
+        // 11. 屏幕共享控制
+        function toggleScreen() {
+            const btn = document.getElementById('screen-btn');
+            if (btn.textContent === '共享屏幕') {
+                navigator.mediaDevices.getDisplayMedia({ video: true })
+                    .then(stream => {
+                        screenStream = stream;
+                        document.getElementById('preview-video').srcObject = stream;
+                        startRecord(stream);
+                        btn.textContent = '停止共享';
+                    })
+                    .catch(err => alert('屏幕共享权限被拒绝，请允许'));
+            } else {
+                if (screenStream) screenStream.getTracks().forEach(t => t.stop());
+                stopRecord();
+                screenStream = null;
+                document.getElementById('preview-video').srcObject = null;
+                btn.textContent = '共享屏幕';
+            }
+        }
+
+        // 12. 录制相关函数
+        function startRecord(stream) {
+            recordedChunks = [];
+            mediaRecorder = new MediaRecorder(stream);
+            mediaRecorder.ondataavailable = (e) => recordedChunks.push(e.data);
+            mediaRecorder.start();
+        }
+        function stopRecord() {
+            if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+                mediaRecorder.stop();
+            }
+        }
+        function autoCloseAll() {
+            setTimeout(() => {
+                if (audioStream) toggleAudio();
+                if (cameraStream) toggleCamera();
+                if (screenStream) toggleScreen();
+                alert('已自动关闭所有设备');
+            }, 3000);
+        }
+
+        // 13. 课程回放相关
+        function saveRecording() {
+            if (recordedChunks.length === 0) {
+                alert('暂无录制内容');
+                return;
+            }
+            const blob = new Blob(recordedChunks, { type: 'video/webm' });
+            const reader = new FileReader();
+            reader.readAsDataURL(blob);
+            reader.onloadend = () => {
+                const recordings = JSON.parse(localStorage.getItem('recordings'));
+                recordings.push({
+                    id: Date.now(),
+                    title: currentClass ? JSON.parse(localStorage.getItem('classes'))[currentClass].title : '未命名课程',
+                    time: new Date().toLocaleString(),
+                    data: reader.result,
+                    user: currentUser
+                });
+                localStorage.setItem('recordings', JSON.stringify(recordings));
+                alert('录制成功，可在首页回放');
+                loadRecordList();
+            };
+        }
+        function loadRecordList() {
+            const recordings = JSON.parse(localStorage.getItem('recordings'));
+            const listEl = document.getElementById('record-list');
+            if (recordings.length === 0) {
+                listEl.textContent = '暂无录制课程';
+                return;
+            }
+            listEl.innerHTML = '';
+            recordings.forEach(record => {
+                if (record.user === currentUser) {
+                    const item = document.createElement('div');
+                    item.className = 'record-item';
+                    item.innerHTML = `<strong>${record.title}</strong><br>录制时间：${record.time}`;
+                    item.onclick = () => playRecording(record.data);
+                    listEl.appendChild(item);
+                }
+            });
+        }
+        function playRecording(dataUrl) {
+            const blob = dataURItoBlob(dataUrl);
+            const videoUrl = URL.createObjectURL(blob);
+            const modal = document.createElement('div');
+            modal.style.position = 'fixed';
+            modal.style.top = '0';
+            modal.style.left = '0';
+            modal.style.width = '100%';
+            modal.style.height = '100%';
+            modal.style.background = 'rgba(0,0,0,0.8)';
+            modal.style.display = 'flex';
+            modal.style.alignItems = 'center';
+            modal.style.justifyContent = 'center';
+            modal.innerHTML = `<video width="90%" controls src="${videoUrl}"></video><button style="position:absolute;top:20px;right:20px;padding:10px;background:red;color:white;border:none;border-radius:5px;" onclick="this.parentElement.remove()">关闭</button>`;
+            document.body.appendChild(modal);
+        }
+        function dataURItoBlob(dataURI) {
+            const byteString = atob(dataURI.split(',')[1]);
+            const mimeString = dataURI.split(',')[0].split(':')[1].split(';')[0];
+            const ab = new ArrayBuffer(byteString.length);
+            const ia = new Uint8Array(ab);
+            for (let i = 0; i < byteString.length; i++) {
+                ia[i] = byteString.charCodeAt(i);
+            }
+            return new Blob([ab], { type: mimeString });
+        }
+
+        // 14. 课件共享+主持人管理
+        function uploadCourseware() {
+            if (!currentClass) {如果 (!currentClass) {
+                alert('请先加入教室');
+                return;
+            }
+            const file = document.getElementById('courseware-file').files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.readAsDataURL(file);
+            reader.onloadend = () => {
+                const coursewares = JSON.parse(localStorage.getItem('coursewares'));
+                if (!coursewares[currentClass]) coursewares[currentClass] = [];
+                coursewares[currentClass].push({
+                    name: file.name,
+                    data: reader.result,
+                    user: currentUser
+                });
+                localStorage.setItem('coursewares', JSON.stringify(coursewares));
+                alert('上传成功');
+                loadCoursewares();
+            };
+        }
+        function loadCoursewares() {
+            if (!currentClass) return;
+            const coursewares = JSON.parse(localStorage.getItem('coursewares'))[currentClass] || [];
+            const listEl = document.getElementById('courseware-list');
+            listEl.innerHTML = coursewares.length === 0 ? '暂无课件' : '';
+            coursewares.forEach(file => {
+                const item = document.createElement('div');
+                item.className = 'file-item';
+                item.innerHTML = `<strong>${file.name}</strong> (上传者：${file.user})`;
+                item.onclick = () => downloadFile(file.name, file.data);
+                listEl.appendChild(item);
+            });
+        }
+        function downloadFile(filename, dataUrl) {
+            const a = document.createElement('a');
+            a.href = dataUrl;
+            a.download = filename;
+            a.click();
+        }
+        // 主持人删除所有课件
+        function delAllCourseware() {
+            if (!isHost) return;
+            const coursewares = JSON.parse(localStorage.getItem('coursewares'));
+            coursewares[currentClass] = [];
+            localStorage.setItem('coursewares', JSON.stringify(coursewares));
+            alert('已删除所有课件');
+            loadCoursewares();
+        }
+
+        // 15. 聊天互动+主持人清空
+        function sendChat() {
+            if (!currentClass) return;
+            const msg = document.getElementById('chat-input').value.trim();
+            if (!msg) return;
+            const classes = JSON.parse(localStorage.getItem('classes'));
+            classes[currentClass].chat.push({
+                user: currentUser,
+                msg: msg,
+                time: new Date().toLocaleTimeString()
+            });
+            localStorage.setItem('classes', JSON.stringify(classes));
+            document.getElementById('chat-input').value = '';
+            loadChat();
+        }
+        function loadChat() {
+            if (!currentClass) return;
+            const chat = JSON.parse(localStorage.getItem('classes'))[currentClass].chat || [];
+            const chatBox = document.getElementById('chat-box');
+            chatBox.innerHTML = '';
+            chat.forEach(item => {
+                const div = document.createElement('div');
+                div.className = `chat-item ${item.user === currentUser ? 'my-chat' : 'other-chat'}`;
+                div.innerHTML = `<strong>${item.user}(${item.time})</strong><br>${item.msg}`;
+                chatBox.appendChild(div);
+            });
+            chatBox.scrollTop = chatBox.scrollHeight;
+        }
+        // 主持人清空聊天
+        function clearChat() {
+            if (!isHost) return;
+            const classes = JSON.parse(localStorage.getItem('classes'));
+            classes[currentClass].chat = [];
+            localStorage.setItem('classes', JSON.stringify(classes));
+            loadChat();
+        }
+
+        // 16. 在线答题
+        function addQuestion() {
+            if (!currentClass || !isHost) return;
+            const title = document.getElementById('question-title').value.trim();
+            const options = {
+                A: document.getElementById('option-A').value.trim(),
+                B: document.getElementById('option-B').value.trim(),
+                C: document.getElementById('option-C').value.trim(),
+                D: document.getElementById('option-D').value.trim()
+            };
+            const correct = document.querySelector('input[name="correct-option"]:checked').value;
+            if (!title || !options.A || !options.B || !options.C || !options.D) {
+                alert('请填写所有内容');
+                return;
+            }
+            const questions = JSON.parse(localStorage.getItem('questions'));
+            if (!questions[currentClass]) questions[currentClass] = [];
+            questions[currentClass].push({
+                id: Date.now(),
+                title: title,
+                options: options,
+                correct: correct
+            });
+            localStorage.setItem('questions', JSON.stringify(questions));
+            alert('添加成功');
+            document.getElementById('question-title').value = '';
+            document.getElementById('option-A').value = '';
+            document.getElementById('option-B').value = '';
+            document.getElementById('option-C').value = '';
+            document.getElementById('option-D').value = '';
+            loadClassQuestions();
+        }
+        function loadClassQuestions() {
+            if (!currentClass) return;
+            const questions = JSON.parse(localStorage.getItem('questions'))[currentClass] || [];
+            const listEl = document.getElementById('question-list');
+            listEl.innerHTML = questions.length === 0 ? '暂无题目' : '';
+            questions.forEach(q => {
+                const item = document.createElement('div');
+                item.className = 'question-item';
+                item.innerHTML = `<strong>${q.title}</strong><br>
+                    A. ${q.options.A} ${isHost ? (q.correct === 'A' ? '(正确答案)' : '') : ''}<br>
+                    B. ${q.options.B} ${isHost ? (q.correct === 'B' ? '(正确答案)' : '') : ''}<br>
+                    C. ${q.options.C} ${isHost ? (q.correct === 'C' ? '(正确答案)' : '') : ''}<br>
+                    D. ${q.options.D} ${isHost ? (q.correct === 'D' ? '(正确答案)' : '') : ''}`;
+                listEl.appendChild(item);
+            });
+        }
+        function loadQuestions() {
+            if (!currentClass) return;
+            const questions = JSON.parse(localStorage.getItem('questions'))[currentClass] || [];
+            if (questions.length === 0) {
+                alert('暂无题目');
+                return;
+            }
+            const listEl = document.getElementById('question-list');
+            listEl.innerHTML = '';
+            questions.forEach(q => {
+                const item = document.createElement('div');
+                item.className = 'question-item';
+                item.innerHTML = `<strong>${q.title}</strong><br>
+                    <div class="option-item"><input type="radio" name="answer-${q.id}" value="A"> A. ${q.options.A}</div>
+                    <div class="option-item"><input type="radio" name="answer-${q.id}" value="B"> B. ${q.options.B}</div>
+                    <div class="option-item"><input type="radio" name="answer-${q.id}" value="C"> C. ${q.options.C}</div>
+                    <div class="option-item"><input type="radio" name="answer-${q.id}" value="D"> D. ${q.options.D}</div>`;
+                listEl.appendChild(item);
+            });
+            document.getElementById('submit-answer-btn').style.display = 'block';
+        }
+        function submitAnswers() {
+            if (!currentClass) return;
+            const questions = JSON.parse(localStorage.getItem('questions'))[currentClass] || [];
+            const answers = JSON.parse(localStorage.getItem('answers'));
+            if (!answers[currentClass]) answers[currentClass] = {};
+            answers[currentClass][currentUser] = {};
+            let correctCount = 0;
+            questions.forEach(q => {
+                const selected = document.querySelector(`input[name="answer-${q.id}"]:checked`);
+                if (!selected) return;
+                answers[currentClass][currentUser][q.id] = selected.value;
+                if (selected.value === q.correct) correctCount++;
+            });
+            localStorage.setItem('answers', JSON.stringify(answers));
+            document.getElementById('answer-result').style.display = 'block';
+            document.getElementById('answer-result').textContent = `答对${correctCount}/${questions.length}题`;
+            document.getElementById('submit-answer-btn').style.display = 'none';
+        }
+
+        // 17. 核心优化：Deepseek API按需调用（仅勾选时触发）
+        function exportContent() {
+            const transcript = document.getElementById('transcript').value.trim();
+            const useDeepseek = document.getElementById('use-deepseek').checked;
+            const exportType = document.getElementById('export-type').value;
+            const classInfo = currentClass ? JSON.parse(localStorage.getItem('classes'))[currentClass] : null;
+
+            if (!transcript && !classInfo) {
+                alert('暂无内容可导出');
+                return;
+            }
+
+            // 整合基础内容
+            const baseContent = {
+                网课标题: classInfo ? classInfo.title : '未命名课程',
+                用户名: currentUser,
+                原始语音文字: transcript || '无',
+                导出时间: new Date().toLocaleString()
+            };
+
+            // 情况1：不使用Deepseek，直接导出
+            if (!useDeepseek) {
+                if (exportType === 'xlsx') {
+                    const ws = XLSX.utils.json_to_sheet([baseContent]);
+                    const wb = XLSX.utils.book_new();
+                    XLSX.utils.book_append_sheet(wb, ws, '网课内容');
+                    XLSX.writeFile(wb, `网课内容_${currentUser}.xlsx`);
+                } else {
+                    const template = `
+                        <h1>{网课标题}</h1>
+                        <p>用户名：{用户名}</p>
+                        <p>导出时间：{导出时间}</p>
+                        <h2>原始语音文字内容</h2>
+                        <p>{原始语音文字}</p>
+                    `;
+                    const zip = new PizZip();
+                    zip.file('document.xml', template.replace(/{(.*?)}/g, (m, p) => baseContent[p] || ''));
+                    const out = zip.generate({ type: 'blob' });
+                    downloadFile(`网课内容_${currentUser}.docx`, URL.createObjectURL(out));
+                }
+                return;
+            }
+
+            // 情况2：使用Deepseek，调用API整理后导出
+            alert('正在调用Deepseek整理，请稍候...');
+            fetch(CORS_PROXY_URL + encodeURIComponent(DEEPSEEK_API_URL), {
+                method: 'POST',
+                headers: {
+                    "Authorization": `Bearer ${DEEPSEEK_API_KEY}`,
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify({
+                    model: "deepseek-chat",
+                    messages: [
+                        {
+                            role: "user",
+                            content: `请整理以下网课内容，结构清晰分点列出重点：${transcript}`
+                        }
+                    ]
+                })
+            })
+            .then(res => {            .然后(res => {
+                if (!res.ok) throw new Error(`API请求失败，状态码：${res.status}`);
+                return res.json();返回 res.json();
+            })
+            .then(data => {            .然后(数据 => {
+                const summary = data.choices && data.choices[0] ? data.choices[0].message.content : "整理失败";
+                const fullContent = {
+                    ...baseContent,
+                    Deepseek整理要点: summary
+                };
+                // 导出Excel
+                if (exportType === 'xlsx') {
+                    const ws = XLSX.utils.json_to_sheet([fullContent]);
+                    const wb = XLSX.utils.book_new();
+                    XLSX.utils.book_append_sheet(wb, ws, '网课内容');
+                    XLSX.writeFile(wb, `网课内容_Deepseek整理_${currentUser}.xlsx`);
+                } else {
+                    const template = `
+                        <h1>{网课标题}</h1>
+                        <p>用户名：{用户名}</p>
+                        <p>导出时间：{导出时间}</p>
+                        <h2>一、原始语音文字</h2>
+                        <p>{原始语音文字}</p>
+                        <h2>二、Deepseek整理要点</h2>
+                        <p>{Deepseek整理要点}</p>
+                    `;
+                    const zip = new PizZip();
+                    zip.file('document.xml', template.replace(/{(.*?)}/g, (m, p) => fullContent[p] || ''));
+                    const out = zip.generate({ type: 'blob' });
+                    downloadFile(`网课内容_Deepseek整理_${currentUser}.docx`, URL.createObjectURL(out));
+                }
+            })
+            .catch(err => {
+                alert(`Deepseek调用失败：${err.message}\\n请检查API Key/网络/跨域代理`);警告(`Deepseek调用失败：${err错误.message消息}\\请检查API Key/网络/跨域代理`);警告(`Deepseek调用失败：${err错误.message消息}\\请检查API Key/网络/跨域代理`);警告(`Deepseek调用失败：${err错误.message消息}\\请检查API Key/网络/跨域代理`);
+                console.error('API错误详情：', err);
+            });
+        }
+
+        // 页面初始化
+        window.onload = function() {
+            initStorage();
+        };
+    </script>
+</body>
+</html>
+
